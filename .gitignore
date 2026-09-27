@@ -1,0 +1,7 @@
+/.env
+/.env.*
+!/.env.example
+/uploads/final/*
+!/uploads/final/.gitkeep
+/uploads/previews/*
+!/uploads/previews/.gitkeep
