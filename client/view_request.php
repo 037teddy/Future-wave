@@ -52,7 +52,7 @@ require __DIR__ . '/../includes/header.php';
     <?php while ($p = $previews->fetch_assoc()): ?>
         <div>
             <p class="muted">Version <?= $p['version'] ?> - uploaded <?= htmlspecialchars($p['uploaded_at']) ?></p>
-            <img class="preview-img" src="../<?= htmlspecialchars($p['file_path']) ?>" alt="Preview v<?= $p['version'] ?>">
+            <div class="protected-preview"><img class="preview-img" src="../preview.php?id=<?= (int) $p['id'] ?>" alt="Preview v<?= $p['version'] ?>" draggable="false"></div>
         </div>
     <?php endwhile; ?>
 

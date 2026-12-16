@@ -406,3 +406,24 @@ footer.site-footer {
   font-size: 0.85rem;
   padding: 24px;
 }
+
+/* Watermarked previews: can't be selected, dragged or long-press saved.
+   An invisible layer sits on top so "Save image as" targets nothing. */
+.protected-preview {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.protected-preview img {
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+.protected-preview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}

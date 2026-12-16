@@ -5,15 +5,14 @@ require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../config/swift_wallet.php';
 
 require_login();
+header('Content-Type: application/json');
 if (current_user_role() !== 'client') {
     http_response_code(403);
     echo json_encode(['success' => false, 'error' => 'Only clients can initiate payment.']);
     exit;
 }
 
-header('Content-Type: application/json');
-
-$data         = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+$data        = json_decode(file_get_contents('php://input'), true) ?: $_POST;
 $request_id   = (int) ($data['request_id'] ?? 0);
 $phone_input  = trim($data['phone_number'] ?? '');
 $user_id      = current_user_id();
@@ -42,10 +41,6 @@ $stmt->execute();
 $request = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
-// Debug output
-error_log("Payment initiation: Request ID: $request_id, User ID: $user_id, Request found: " . ($request ? 'yes' : 'no'));
-error_log("Swift Wallet config: API Key set: " . ($swift_api_key ? 'yes' : 'no') . ", Callback URL: " . $swift_callback_url);
-
 if (!$request || !in_array($request['status'], ['approved', 'payment_pending'])) {
     echo json_encode(['success' => false, 'error' => 'This request is not awaiting payment.']);
     exit;
@@ -56,20 +51,18 @@ if (!$swift_api_key) {
     exit;
 }
 
-// Allow localhost for development, but warn if callback URL contains localhost
-if (strpos($swift_callback_url, 'localhost') !== false || strpos($swift_callback_url, '127.0.0.1') !== false) {
-    // For development, we'll still proceed but rely on polling instead of callbacks
-    // This is acceptable for testing
-}
-
 $external_reference = 'FWD-' . str_pad((string) $request_id, 8, '0', STR_PAD_LEFT) . '-' . time();
 $payload = [
     'amount'             => (int) ceil((float) $request['price']),
     'phone_number'       => $phone,
     'external_reference' => $external_reference,
     'customer_name'      => $request['full_name'],
-    'callback_url'       => $swift_callback_url,
 ];
+// Only send callback_url when it is a public HTTPS URL; Swift Wallet rejects
+// localhost/plain-HTTP ones, and check_status.php polling confirms the payment instead.
+if ($swift_callback_url !== null) {
+    $payload['callback_url'] = $swift_callback_url;
+}
 
 // Reuse an existing pending payment row for this request, or create a new one
 try {
@@ -117,25 +110,14 @@ curl_setopt_array($ch, [
     CURLOPT_CONNECTTIMEOUT => 15,
     CURLOPT_SSL_VERIFYPEER => false,
     CURLOPT_SSL_VERIFYHOST => 0,
-    CURLOPT_VERBOSE        => true,
 ]);
-
-$verbose_log = fopen('php://temp', 'w+');
-curl_setopt($ch, CURLOPT_STDERR, $verbose_log);
 
 $response   = curl_exec($ch);
 $http_code  = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 $curl_error = curl_error($ch);
-
-rewind($verbose_log);
-$verbose_output = stream_get_contents($verbose_log);
-fclose($verbose_log);
-
 curl_close($ch);
 
-error_log("Swift Wallet API Request: URL: $swift_stk_initiate_url, Payload: " . json_encode($payload));
-error_log("Swift Wallet API Response: HTTP Code: $http_code, Response: $response");
-error_log("CURL Verbose: $verbose_output");
+error_log('[FWD-Pay] initiate: request=' . $request_id . ' ref=' . $external_reference . ' HTTP=' . $http_code . ' body=' . substr((string) $response, 0, 1000));
 
 if ($curl_error) {
     echo json_encode(['success' => false, 'error' => 'Could not reach the Swift Wallet service: ' . $curl_error]);
@@ -149,7 +131,15 @@ if (!$response) {
 
 $api_response = json_decode($response, true);
 if (!is_array($api_response)) {
-    echo json_encode(['success' => false, 'error' => 'Swift Wallet returned an invalid response.']);
+    // Non-JSON body: usually a gateway/proxy error page on Swift Wallet's side.
+    $error = $http_code >= 500
+        ? 'The payment service is temporarily unavailable (HTTP ' . $http_code . '). Please try again in a few minutes.'
+        : 'Unexpected response from payment service (HTTP ' . $http_code . ').';
+    $stmt = $conn->prepare("UPDATE payments SET status = 'failed', failure_reason = ? WHERE request_id = ? AND status = 'pending'");
+    $stmt->bind_param('si', $error, $request_id);
+    $stmt->execute();
+    $stmt->close();
+    echo json_encode(['success' => false, 'error' => $error]);
     exit;
 }
 

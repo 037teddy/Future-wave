@@ -5,9 +5,10 @@ function send_app_email(string $to, string $subject, string $html): bool
 {
     $host = getenv('SMTP_HOST') ?: 'smtp-relay.brevo.com';
     $port = (int) (getenv('SMTP_PORT') ?: 587);
-    $user = getenv('SMTP_USER') ?: '';
-    $pass = getenv('SMTP_PASS') ?: '';
-    $from = getenv('SMTP_FROM') ?: '';
+    require_once __DIR__ . '/secrets.php';
+    $user = fw_secret('SMTP_USER');
+    $pass = fw_secret('SMTP_PASS');
+    $from = fw_secret('SMTP_FROM');
     $from_name = getenv('SMTP_FROM_NAME') ?: 'Future Wave Designs';
 
     // Clean up dev OTP

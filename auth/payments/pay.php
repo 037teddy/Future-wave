@@ -28,7 +28,8 @@ if (!in_array($request['status'], ['approved', 'payment_pending'])) {
 
 // Check if Swift Wallet is configured
 require_once __DIR__ . '/../../config/swift_wallet.php';
-$swift_configured = !empty($swift_api_key) && !empty($swift_callback_url);
+// The callback URL is optional (left out on localhost): status polling confirms payments.
+$swift_configured = !empty($swift_api_key);
 
 $page_title = 'Payment';
 require __DIR__ . '/../../includes/header.php';
@@ -100,7 +101,7 @@ function pollPaymentStatus(checkoutId) {
                 clearInterval(pollTimer);
                 showStatus('Payment failed: ' + (data.error || 'please try again.'), 'error');
                 payBtn.disabled = false;
-            } else if (attempts > 40) { // ~2 minutes at 3s intervals
+            } else if (attempts > 80) { // ~4 minutes at 3s intervals
                 clearInterval(pollTimer);
                 showStatus('Still waiting on confirmation. If you completed the M-Pesa prompt, refresh this page in a moment.', 'warning');
                 payBtn.disabled = false;

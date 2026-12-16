@@ -1,9 +1,25 @@
 <?php
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../config/swift_wallet.php';
 
 header('Content-Type: application/json');
-$payload = json_decode(file_get_contents('php://input'), true) ?: [];
+
+// Verify the signature over the exact raw body before trusting anything in it.
+// X-SwiftWallet-Signature = lowercase hex HMAC-SHA256(raw body, webhook secret).
+// Without this anyone could POST a fake "paid" callback and unlock the final files.
+$raw      = (string) file_get_contents('php://input');
+$received = strtolower(trim((string) ($_SERVER['HTTP_X_SWIFTWALLET_SIGNATURE'] ?? '')));
+$expected = hash_hmac('sha256', $raw, (string) $swift_webhook_secret);
+if ($swift_webhook_secret === '' || $received === '' || !hash_equals($expected, $received)) {
+    error_log('[FWD-Pay] callback: rejected, bad or missing signature (delivery='
+        . ($_SERVER['HTTP_X_SWIFTWALLET_DELIVERY'] ?? '-') . ')');
+    http_response_code(401);
+    echo json_encode(['error' => 'Invalid signature']);
+    exit;
+}
+
+$payload = json_decode($raw, true) ?: [];
 
 $result              = $payload['result'] ?? [];
 $checkout_id         = $payload['checkout_request_id'] ?? null;

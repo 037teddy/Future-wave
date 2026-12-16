@@ -5,3 +5,4 @@
 !/uploads/final/.gitkeep
 /uploads/previews/*
 !/uploads/previews/.gitkeep
+/config/secrets.local.php

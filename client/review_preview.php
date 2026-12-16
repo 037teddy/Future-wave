@@ -68,7 +68,7 @@ require __DIR__ . '/../includes/header.php';
     <?php elseif ($request['status'] !== 'preview_ready'): ?>
         <p class="muted">This request is not currently awaiting your review (status: <?= htmlspecialchars(status_label($request['status'])) ?>).</p>
     <?php else: ?>
-        <img class="preview-img" src="../<?= htmlspecialchars($preview['file_path']) ?>" alt="Watermarked preview">
+        <div class="protected-preview"><img class="preview-img" src="../preview.php?id=<?= (int) $preview['id'] ?>" alt="Watermarked preview" draggable="false"></div>
         <p class="muted"><em>This is a watermarked preview. The full-quality file unlocks after payment.</em></p>
 
         <form method="POST" style="margin-bottom:20px;">
